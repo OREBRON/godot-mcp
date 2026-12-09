@@ -128,8 +128,8 @@ func (s *Server) addSceneTools() {
 	addEditorTool[resourceSaveIn](s, &mcp.Tool{
 		Name: "resource_save",
 		Description: "Create a resource file (.tres) of a built-in class or a class_name class with its properties: a material, a shape, an item's data. " +
-			"Use it from a node property by its res:// path. Writing a file is not undoable; an existing file needs overwrite.",
-		Annotations: editorEdit,
+			"Use it from a node property by its res:// path. Needs the open editor, like the scene_* tools. Writing a file is not undoable; an existing file needs overwrite.",
+		Annotations: destructive,
 	}, "resource_save", 30*time.Second, "path")
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: "editor_screenshot",
@@ -146,8 +146,9 @@ func (s *Server) addNodeTools() {
 		Annotations: readOnly,
 	}, "node_get", 15*time.Second)
 	addEditorTool[nodeAddIn](s, &mcp.Tool{
-		Name:        "node_add",
-		Description: "Add a node (by class) or an instanced scene (by res:// path) under a parent in the edited scene, optionally setting properties. The user can undo it with Ctrl+Z.",
+		Name: "node_add",
+		Description: "Add a node (by class) or an instanced scene (by res:// path) under a parent in the edited scene, optionally setting properties. The user can undo it with Ctrl+Z. " +
+			"Returns the new node's path and name; Godot appends a number to the name if a sibling has it, so use the returned path.",
 		Annotations: editorEdit,
 	}, "node_add", 15*time.Second, "scene")
 	addEditorTool[nodeSetPropertiesIn](s, &mcp.Tool{
@@ -163,12 +164,13 @@ func (s *Server) addNodeTools() {
 	addEditorTool[nodeMoveIn](s, &mcp.Tool{
 		Name: "node_move",
 		Description: "Rename, reparent or reorder a node in the edited scene, or turn Editable Children on or off for an instanced scene, as one action the user can undo with Ctrl+Z. " +
-			"Properties and children move with it, unlike deleting and adding it again.",
+			"Properties and children move with it, unlike deleting and adding it again. Returns the node's new path and name.",
 		Annotations: harmless,
 	}, "node_move", 15*time.Second)
 	addEditorTool[nodeDuplicateIn](s, &mcp.Tool{
-		Name:        "node_duplicate",
-		Description: "Copy a node with its children and properties next to the original in the edited scene, as one action the user can undo with Ctrl+Z.",
+		Name: "node_duplicate",
+		Description: "Copy a node with its children and properties next to the original in the edited scene, as one action the user can undo with Ctrl+Z. " +
+			"Returns the copy's path and name.",
 		Annotations: editorEdit,
 	}, "node_duplicate", 15*time.Second)
 	addEditorTool[nodeSignalIn](s, &mcp.Tool{

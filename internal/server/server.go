@@ -27,6 +27,7 @@ const instructions = `Godot MCP drives a Godot 4 project.
 - APIs: class_info shows a class's real properties, methods and signals (built-in or class_name, no editor needed); check it instead of guessing names.
 - Before changing, moving or deleting a file, script or node type, project_find shows what uses it (no editor needed).
 - Scenes: edit through scene_* and node_* tools while the editor is open. They go through the editor's undo history, so the user can revert them with Ctrl+Z, and change nothing on disk until scene_save. To revert your own change, make the opposite change (node_delete what you added, set properties back). A property can take a new resource inline: {"shape": {"type": "RectangleShape2D", "size": [16, 16]}}.
+- Resources: resource_save writes a .tres file through the editor; set it on a node property by its res:// path.
 - Project settings and input actions: project_settings_get, project_settings_set and input_action_set change project.godot through the editor.
 - Do not edit a .tscn file by hand while the editor has it open; the editor's next save overwrites it.
 - Verify: game_run starts the game and returns its first output and errors; game_output reads more; editor_screenshot shows the editor viewport.

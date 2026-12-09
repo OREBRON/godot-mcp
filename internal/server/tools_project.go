@@ -56,7 +56,7 @@ func (s *Server) addProjectTools() {
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: "project_info",
 		Description: "Start here. Reports the Godot project this server works on (name, folder, main scene, autoloads), " +
-			"the Godot binary and its version, whether the editor plugin is connected (scene_*, node_* and editor_* tools need it), " +
+			"the Godot binary and its version, whether the editor plugin is connected (scene_*, node_*, editor_screenshot, resource_save, project_settings_* and input_action_set need it), " +
 			"and whether a game started by game_run is running.",
 		Annotations: readOnly,
 	}, s.projectInfo)
