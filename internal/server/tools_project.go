@@ -24,78 +24,87 @@ import (
 type projectInfoIn struct{}
 
 type testRunIn struct {
-	Dirs           []string `json:"dirs,omitempty" jsonschema:"res:// folders of tests (default res://test or res://tests)"`
-	Framework      string   `json:"framework,omitempty" jsonschema:"\"auto\" (default: gdUnit4 if installed, else GUT), \"gdunit4\" or \"gut\""`
-	TimeoutSeconds *float64 `json:"timeout_seconds,omitempty" jsonschema:"stop the run after this many seconds (default 300)"`
+	Dirs           []string `json:"dirs,omitempty" jsonschema:"res:// or project-relative folders of tests, such as [\"res://tests/unit\"] (default res://test, else res://tests; fails if neither exists)"`
+	Framework      string   `json:"framework,omitempty" jsonschema:"\"auto\" (default: gdUnit4 if installed, else GUT), \"gdunit4\" or \"gut\"; fails if the chosen one is not installed"`
+	TimeoutSeconds *float64 `json:"timeout_seconds,omitempty" jsonschema:"stop the run after this many seconds (default 300, minimum 1)"`
 }
 
 type exportBuildIn struct {
-	Preset         string   `json:"preset,omitempty" jsonschema:"name of a preset in export_presets.cfg; may be empty when there is only one"`
-	Output         string   `json:"output,omitempty" jsonschema:"res:// or project-relative path of the exported file (default: the preset's export path); must be inside the project"`
-	Debug          bool     `json:"debug,omitempty" jsonschema:"export a debug build (--export-debug) instead of a release build"`
-	TimeoutSeconds *float64 `json:"timeout_seconds,omitempty" jsonschema:"stop the export after this many seconds (default 600)"`
+	Preset         string   `json:"preset,omitempty" jsonschema:"name of a preset in export_presets.cfg, such as \"Windows Desktop\"; may be empty when there is only one"`
+	Output         string   `json:"output,omitempty" jsonschema:"res:// or project-relative path of the exported file, such as build/game.x86_64 (default: the preset's export path); must be inside the project; parent folders are created"`
+	Debug          bool     `json:"debug,omitempty" jsonschema:"export a debug build (--export-debug) instead of a release build (default false: release)"`
+	TimeoutSeconds *float64 `json:"timeout_seconds,omitempty" jsonschema:"stop the export after this many seconds (default 600, minimum 1)"`
 }
 
 type scriptCheckIn struct {
-	Paths         []string `json:"paths,omitempty" jsonschema:"res:// or project-relative paths of .gd files to check. Leave empty to check every script outside addons/."`
-	IncludeAddons bool     `json:"include_addons,omitempty" jsonschema:"also check scripts under addons/ when paths is empty"`
+	Paths         []string `json:"paths,omitempty" jsonschema:"res:// or project-relative paths of .gd files, such as [\"res://player/player.gd\"]. Leave empty to check every script outside addons/, hidden folders and folders with .gdignore."`
+	IncludeAddons bool     `json:"include_addons,omitempty" jsonschema:"also check scripts under addons/ when paths is empty (default false)"`
 }
 
 type classInfoIn struct {
-	Class            string `json:"class" jsonschema:"a built-in class such as CharacterBody2D, or a class_name from the project's scripts"`
+	Class            string `json:"class" jsonschema:"a built-in class such as CharacterBody2D, or a class_name from the project's scripts; case-sensitive"`
 	IncludeInherited bool   `json:"include_inherited,omitempty" jsonschema:"also list the members it inherits (default: only those the class declares itself)"`
-	Filter           string `json:"filter,omitempty" jsonschema:"keep only members whose name contains this, ignoring case"`
+	Filter           string `json:"filter,omitempty" jsonschema:"keep only members whose name contains this, ignoring case (default: all members)"`
 }
 
 type projectFindIn struct {
-	Path     string `json:"path,omitempty" jsonschema:"a res:// or project-relative path, or a uid://: lists every project file that uses it"`
-	NodeType string `json:"node_type,omitempty" jsonschema:"a node class, built-in such as Area2D or a class_name: lists the scene nodes of that type"`
+	Path     string `json:"path,omitempty" jsonschema:"a res:// or project-relative path, or a uid://, such as res://player/player.tscn: lists every project file that uses it"`
+	NodeType string `json:"node_type,omitempty" jsonschema:"a node class, built-in such as Area2D or a class_name, matched exactly and case-sensitively: lists the scene nodes of that type; an instanced scene counts by its root, subclasses are not counted, and an unknown name returns no nodes rather than an error"`
 }
 
 func (s *Server) addProjectTools() {
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: "project_info",
-		Description: "Start here. Reports the Godot project this server works on (name, folder, main scene, autoloads), " +
-			"the Godot binary and its version, whether the editor plugin is connected (scene_*, node_*, editor_screenshot, resource_save, project_settings_* and input_action_set need it), " +
-			"and whether a game started by game_run is running.",
+		Description: "Report the Godot project this server works on (name, folder, main scene, autoloads), the Godot binary and its version, whether the editor plugin is connected (with the open scenes), and whether a game started by game_run is running. " +
+			"Call it first; it needs neither the editor nor a game. " +
+			"scene_*, node_*, editor_screenshot, resource_save, project_settings_* and input_action_set need the editor. It does not fail: " +
+			"a missing project, a Godot not found or older than 4.4, or a disconnected editor shows as an error or reason field saying how to fix it.",
 		Annotations: readOnly,
 	}, s.projectInfo)
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: "test_run",
-		Description: "Run the project's gdUnit4 or GUT tests headless and return the counts and each failing test with its message, read from the framework's JUnit report, " +
-			"plus any script errors printed during the run. Needs gdUnit4 (addons/gdUnit4) or GUT (addons/gut) installed. A run that hangs is stopped after timeout_seconds.",
+		Description: "Run the project's gdUnit4 or GUT tests headless and return ok, the counts and each failing test with its message, read from the framework's JUnit report, plus script errors printed during the run. " +
+			"Use it after changing game logic; script_check finds parse errors without running tests. " +
+			"Needs gdUnit4 (addons/gdUnit4) or GUT (addons/gut) installed, not the editor. Fails when the run writes no report, with the end of Godot's output. " +
+			"A run that hangs is stopped after timeout_seconds.",
 		Annotations: readOnly,
 	}, s.testRun)
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: "script_check",
-		Description: "Parse-check GDScript files with the project's own Godot, so types, autoloads and class_name globals resolve exactly as in the game. " +
-			"Run it after creating or editing .gd files. Godot exits with 0 even when a script is broken, so use this result instead of an exit code. " +
-			"Returns only the failing scripts, each with res:// file, line and message.",
+		Description: "Parse-check GDScript files with the project's own Godot, so types, autoloads and class_name globals resolve as in the game. " +
+			"Run it after creating or editing .gd files: Godot exits with 0 even when a script is broken, so trust ok, not an exit code. " +
+			"Returns ok, checked and failed counts, the failing scripts with res:// file, line and message, and other_errors from unlisted files a checked script loads. " +
+			"Needs no editor. " +
+			"Fails on a path that is not an existing .gd file with the right letter case, or after 2 minutes if a script runs code at load time that never returns. " +
+			"Then use test_run or game_run to check behaviour.",
 		Annotations: readOnly,
 	}, s.scriptCheck)
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: "export_build",
-		Description: "Export the game headless with a preset from export_presets.cfg (made under Project > Export in the editor). " +
-			"Returns the res:// output path, its size and the errors Godot printed, or why the export failed with the end of Godot's output. " +
-			"Success means the file was written by this run, not just exit code 0. The output must be inside the project; parent folders are created.",
+		Description: "Export the game headless with a preset from export_presets.cfg (made under Project > Export in the editor). Use it only when a build is wanted: " +
+			"it replaces the previous export at the output path. Returns ok, the res:// output, size_bytes and the errors Godot printed; " +
+			"if nothing was written or Godot exited non-zero, ok is false with reason and the end of Godot's output. " +
+			"Fails with NO_EXPORT_PRESETS, PRESET_NOT_FOUND (lists the names), EXPORT_TEMPLATES_MISSING (install them under Editor > Manage Export Templates) or BAD_OUTPUT_PATH: " +
+			"the output must be inside the project and must not replace a project file or asset.",
 		Annotations: destructive,
 	}, s.exportBuild)
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: "class_info",
-		Description: "Look up the real API of a class before writing code against it: a built-in class or a class_name from the project's scripts, as the project's Godot sees it. " +
-			"Returns the inheritance chain and the properties (type, default), methods (signatures), signals, constants and enums the class declares itself; " +
-			"include_inherited adds what it inherits, and filter keeps the names containing a substring. Property setters and getters are not listed as methods. Works without the editor.",
+		Description: "Look up the real API of a class before writing code against it: " +
+			"a built-in class or a class_name from the project's scripts, as the project's Godot sees it. " +
+			"Returns the inheritance chain and the properties (type, default), method signatures, signals, constants and enums the class declares itself; " +
+			"a class_name class also gets its script path. Property setters and getters are not listed as methods. Needs no editor. " +
+			"Fails with CLASS_NOT_FOUND, whose hint lists close names (Variant types such as Vector2 are not classes), or SCRIPT_ERROR when the class_name script does not load; " +
+			"run script_check on it.",
 		Annotations: readOnly,
 	}, s.classInfo)
 	mcp.AddTool(s.mcp, &mcp.Tool{
 		Name: "project_find",
-		Description: "Before changing, moving or deleting something, see what depends on it. Pass exactly one of path and node_type. " +
-			"path (a file or uid://) returns its res:// path and uid and the lines that name it in scenes, resources, scripts (.gd, also relative to the script's folder, and .cs), shaders, .gdextension files and project.godot, with file, line and kind: " +
-			"ext_resource, setting or autoload in project.godot, preload, load, uid, string, or class (a class_name script named in other scripts). " +
-			"node_type returns the scene nodes of that exact type or with a class_name script of that name, with their node paths; " +
-			"an instanced scene counts by its root, and subclasses are not counted. " +
-			"Reads the project's text files, so it needs no editor; binary .scn/.res files are skipped and counted in notes. " +
-			"A path built at runtime is not found, so no references does not prove a file is unused. At most 200 hits, then truncated is true.",
+		Description: "Find what uses a file, or which scene nodes have a type, from the project's text files (no editor needed). " +
+			"Call it before changing, moving or deleting something. Pass exactly one of path and node_type. " +
+			"path returns its res:// path and uid and each reference with file, line and kind (ext_resource, autoload, setting, preload, load, uid, class, string); " +
+			"an unknown path fails with FILE_NOT_FOUND or UID_NOT_FOUND. node_type returns scene, node path and line for each node of that type or class_name. " +
+			"Binary .scn/.res files and runtime-built paths are not seen, so no references does not prove a file is unused. Over 200 hits, truncated is true.",
 		Annotations: readOnly,
 	}, s.projectFind)
 }
